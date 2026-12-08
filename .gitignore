@@ -1,0 +1,17 @@
+# Built binaries
+/magpie-lens
+/magpie-lens.exe
+/magpie-usage-proxy
+/magpie-usage-proxy.exe
+/usage-proxy
+/usage-proxy.exe
+
+# Local secrets
+.env
+
+# Test and profile output
+*.out
+*.test
+
+# macOS
+.DS_Store

@@ -23,7 +23,7 @@ type upstream struct {
 func main() {
 	base, key, listen := os.Getenv("MAGPIE_UPSTREAM_URL"), os.Getenv("MAGPIE_WEB_KEY"), os.Getenv("LISTEN_ADDR")
 	if listen == "" {
-		listen = "127.0.0.1:8080"
+		listen = "127.0.0.1:8093"
 	}
 	magpie, err := connect(context.Background(), base, key)
 	if err != nil {
@@ -43,7 +43,7 @@ func main() {
 		WriteTimeout:      20 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	log.Printf("Serving anonymous Usage on %s", listen)
+	log.Printf("Serving anonymous Usage on http://%s", listen)
 	log.Fatal(server.ListenAndServe())
 }
 
