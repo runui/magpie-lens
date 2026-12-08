@@ -1,0 +1,22 @@
+/* Hide links and controls for parts of Magpie the anonymous proxy doesn't serve. */
+body.side-nav {
+  --side-w: 0px !important;
+}
+
+#side,
+#sideToggle,
+#nav,
+#navBack,
+#crumb,
+.top .actions,
+#usageTab,
+#usageToSet,
+#usageMask,
+#usageCheckinAll,
+#quotaHid,
+#quotaOff,
+#usageClear,
+#usageNote,
+#view-usage :is(.us-more, .us-handle) {
+  display: none !important;
+}
