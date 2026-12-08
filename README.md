@@ -71,15 +71,15 @@ The key is a secret. If you don't want it in your shell history, export it first
 
 ## What the lens shows
 
-The page is magpie's own Usage overview, minus the controls:
+The Usage overview includes these figures and controls.
 
 - the range picker and Refresh;
 - total spend and the token, cost, cache and call tiles;
 - the usage chart;
 - rankings for Agents, Models, Accounts and Gateway keys;
-- Allowances — balances and subscription windows — when `USAGE_PROXY_QUOTAS=1`.
+- Allowances, including balances, subscription windows and trends, enabled by default.
 
-Viewers can change the range, refresh and reorder lists; those are local browser actions, not writes to magpie.
+Viewers can change the range, refresh the overview, sort and expand lists, switch between allowance cards and the table, and explore trends.
 
 The numbers are magpie's. How they are counted, and where balances come from, are explained in magpie's [Usage](https://usemagpie.ai/docs/usage) and [Quota](https://usemagpie.ai/docs/quota) guides.
 
@@ -93,7 +93,7 @@ Magpie Lens allows `GET` and `HEAD` only. Everything below is refused:
 - check-ins, provider refresh and **Clear usage**;
 - every write and every management API.
 
-Anything outside the allowlist gets a local `404` or `405` and never reaches magpie. The side navigation, the other tabs and the action buttons are hidden by a small stylesheet.
+Anything outside the allowlist gets a local `404` or `405` and never reaches magpie. Magpie Lens embeds its read-only JavaScript and stylesheet in the binary and injects both automatically. They disable management controls, their context menus and links out of the overview.
 
 ## Sharing safely
 
@@ -111,7 +111,7 @@ Magpie Lens forwards magpie's Usage summary as it is. It does not decide which f
 
 - Gateway key labels, account names, and agent, model and provider names;
 - session summaries and the usage-log path, even when the page does not draw them;
-- with `USAGE_PROXY_QUOTAS=1`, balances, subscription windows, account names and upstream status messages.
+- when allowances are enabled, balances, subscription windows, account names and upstream status messages.
 
 The response is at `/api/usage`; open it to see exactly what a viewer can read.
 
@@ -123,7 +123,7 @@ The response is at `/api/usage`; open it to see exactly what a viewer can read.
 
 Raw credentials are not part of the Usage response. The web sign-in key stays on the lens process; Gateway key secrets and provider API keys are not served. But names and labels are.
 
-The native page's **Hide accounts** button is hidden by the read-only stylesheet in this version. If account names matter, check the page before sharing; with Allowances off there may be no in-page way to mask them.
+The **Hide accounts** button affects the current browser's display only. Account names can still be present in the API responses.
 
 The optional appearance file is served to viewers as JavaScript. Do not put secrets in it.
 
@@ -132,7 +132,7 @@ The optional appearance file is served to viewers as JavaScript. Do not put secr
 - [ ] Open the link you plan to share in a private window.
 - [ ] Check the range, the timezone and whether Allowances are shown.
 - [ ] Look for Gateway key, account, model and provider names you don't want public.
-- [ ] Decide whether you really need `USAGE_PROXY_QUOTAS=1`.
+- [ ] Set `USAGE_PROXY_QUOTAS=0` if you want to exclude allowances from the shared page.
 - [ ] If the page leaves this machine, put TLS and authentication in front.
 - [ ] After updating magpie, check that no controls reappeared.
 
@@ -201,8 +201,6 @@ A sample is in [`examples/theme.js`](examples/theme.js).
 
 The file is read at startup; restart after editing it. It runs in a Web Worker after the page loads, only the returned CSS string is applied, and a missing, broken or slow module leaves the original page in place. The file and its returned CSS are limited to 128 KiB; the worker has three seconds.
 
-The lens's own hide rules use `!important`; to hide more, a normal rule is usually enough. To bring something back, use `!important`.
-
 The file is public: it is served to the browser as `/_usage/appearance.js`. Treat it as code you are publishing.
 
 ## When it doesn't work
@@ -215,11 +213,11 @@ The file is public: it is served to the browser as `/_usage/appearance.js`. Trea
 | `Magpie web sign-in returned HTTP 401` (or another code) | The key is wrong or has changed. Restart the lens with the current key. |
 | `Magpie web did not return its sign-in cookie` | The URL probably points at something other than `magpie web`. |
 | The page says `Magpie Usage is unavailable` (502) | The upstream returned an error or something that wasn't the expected HTML/JSON. Check that `magpie web` is healthy and that the key still works; restart the lens after a key change or an expired sign-in. |
-| Allowances are empty | Set `USAGE_PROXY_QUOTAS=1` and restart. Forced provider refresh parameters are dropped on purpose. |
+| Allowances are empty | Check that `USAGE_PROXY_QUOTAS` is unset or `1`, and that the upstream Usage overview has allowance data. |
 | The appearance is unchanged | Check the startup log for `Usage appearance script skipped`, the file path, the default export and the 128 KiB limit; restart after editing. |
 | Another device can't open it | The default listens on `127.0.0.1` only. Set `LISTEN_ADDR=0.0.0.0:8093` and allow the port. |
 | `address already in use` | Another process has the port. Change `LISTEN_ADDR`. |
-| Controls reappear after a magpie update | The read-only stylesheet is tied to magpie's current page. Update Magpie Lens (and `readonly.css`) to match the new page. |
+| Management controls reappear after a magpie update | Update Magpie Lens to match the upstream Usage page. |
 
 ## How it works
 
@@ -239,7 +237,7 @@ The key is not written to responses, and the lens does not print it in its error
 | `MAGPIE_UPSTREAM_URL` | — (required) | Base URL of the authenticated `magpie web`, such as `http://127.0.0.1:3430`. |
 | `MAGPIE_WEB_KEY` | — (required) | The web sign-in key, the `k` value in the link magpie prints. |
 | `LISTEN_ADDR` | `127.0.0.1:8093` | The address the lens listens on. Use `0.0.0.0:8093` for the local network. |
-| `USAGE_PROXY_QUOTAS` | unset | `1` also forwards the ordinary allowance and allowance-history reads. |
+| `USAGE_PROXY_QUOTAS` | `1` | Forwards ordinary allowance and allowance history reads. Set to `0` to disable both. |
 | `USAGE_ENHANCEMENT_JS` | unset | Path to a local JavaScript module that default-exports CSS. |
 
 The `USAGE_PROXY_*` and `USAGE_*` names and the Go module name are kept from the tool's earlier working name; they are unchanged in this release.
@@ -248,13 +246,14 @@ The `USAGE_PROXY_*` and `USAGE_*` names and the Go module name are kept from the
 
 | Path | What happens |
 | :-- | :-- |
-| `/` | magpie's Usage page with the read-only stylesheet and, if configured, the appearance loader |
+| `/` | magpie's Usage page with the built-in read-only script and stylesheet and, if configured, the appearance loader |
 | `/api/usage` | the Usage summary, passed through |
 | `/api/state` | a local empty shell state, so the page can start without exposing settings |
 | `/boot.js` | a local boot stub with the current asset version |
-| `/api/usage/quotas`, `/api/usage/quotas/history` | forwarded only with `USAGE_PROXY_QUOTAS=1`; otherwise `[]` |
+| `/api/usage/quotas`, `/api/usage/quotas/history` | forwarded when `USAGE_PROXY_QUOTAS` is unset or `1`, with forced refresh parameters dropped. Otherwise returns `[]`. |
 | `/api/usage/checkins/off` | a local `[]` |
-| `/_usage/readonly.css`, `/_usage/appearance-*.js` | the lens's own stylesheet and, when configured, appearance scripts |
+| `/_usage/readonly.css`, `/_usage/readonly.js` | the lens's embedded read-only stylesheet and script |
+| `/_usage/appearance.js`, `/_usage/appearance-*.js` | optional appearance scripts |
 | static assets | only the files the Usage page needs: root-level assets, `plugins/`, `icons/`, `fonts/` |
 | everything else | `404`; non-`GET`/`HEAD` methods get `405` |
 

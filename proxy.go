@@ -19,6 +19,9 @@ import (
 //go:embed readonly.css
 var readonlyCSS []byte
 
+//go:embed readonly.js
+var readonlyJS []byte
+
 //go:embed appearance-loader.js
 var appearanceLoader []byte
 
@@ -26,6 +29,7 @@ var appearanceLoader []byte
 var appearanceWorker []byte
 
 const readonlyPath = "/_usage/readonly.css"
+const readonlyScriptPath = "/_usage/readonly.js"
 const loaderPath = "/_usage/appearance-loader.js"
 const workerPath = "/_usage/appearance-worker.js"
 const enhancementPath = "/_usage/appearance.js"
@@ -89,6 +93,8 @@ func (m *upstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeBytes(w, r, "text/javascript; charset=utf-8", []byte(`window.bootPrefs = {web:true,version:`+string(version)+`};`))
 	case readonlyPath:
 		writeBytes(w, r, "text/css; charset=utf-8", readonlyCSS)
+	case readonlyScriptPath:
+		writeBytes(w, r, "text/javascript; charset=utf-8", readonlyJS)
 	case loaderPath, workerPath, enhancementPath:
 		if len(m.enhancement) == 0 {
 			http.NotFound(w, r)
@@ -170,7 +176,7 @@ func (m *upstream) page(w http.ResponseWriter, r *http.Request, q url.Values) {
 	if csp := res.Header.Get("Content-Security-Policy"); csp != "" {
 		w.Header().Set("Content-Security-Policy", csp)
 	}
-	body = insertBefore(body, "</head>", `<link rel="stylesheet" href="`+readonlyPath+`">`)
+	body = insertBefore(body, "</head>", `<link rel="stylesheet" href="`+readonlyPath+`"><script src="`+readonlyScriptPath+`"></script>`)
 	if len(m.enhancement) > 0 {
 		body = insertBefore(body, "</body>", `<script type="module" async src="`+loaderPath+`"></script>`)
 	}

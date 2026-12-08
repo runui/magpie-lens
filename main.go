@@ -29,7 +29,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	magpie.forwardQuotas = os.Getenv("USAGE_PROXY_QUOTAS") == "1"
+	magpie.forwardQuotas = quotaReadsEnabled()
 	if file := os.Getenv("USAGE_ENHANCEMENT_JS"); file != "" {
 		if magpie.enhancement, err = readEnhancement(file); err != nil {
 			log.Printf("Usage appearance script skipped: %v", err)
@@ -45,6 +45,11 @@ func main() {
 	}
 	log.Printf("Serving anonymous Usage on http://%s", listen)
 	log.Fatal(server.ListenAndServe())
+}
+
+func quotaReadsEnabled() bool {
+	value, set := os.LookupEnv("USAGE_PROXY_QUOTAS")
+	return !set || value == "1"
 }
 
 func readEnhancement(path string) ([]byte, error) {

@@ -71,15 +71,15 @@ key 是秘密。不想让它留在 shell 历史里，可以先运行 `read -rs M
 
 ## 镜头里有什么
 
-页面就是 magpie 自己的 Usage 概览，只是去掉了控件：
+Usage 概览提供这些数据和查看工具。
 
 - 时间范围选择和 Refresh；
 - 总花费，以及 token、花费、缓存和调用数卡片；
 - 用量趋势图；
 - Agents、Models、Accounts 和 Gateway keys 排行；
-- `USAGE_PROXY_QUOTAS=1` 时的 Allowances（余额和订阅窗口）。
+- 默认展示 Allowances，包括余额、订阅窗口和额度趋势。
 
-查看者可以换范围、刷新、给列表排序；这些都是浏览器本地操作，不会写回 magpie。
+查看者可以切换日期范围、刷新概览、排序和展开列表、切换额度卡片或表格，以及查看趋势。
 
 数字都是 magpie 的。统计口径和余额来源见 magpie 的 [Usage](https://usemagpie.ai/docs/zh/usage) 和 [Quota](https://usemagpie.ai/docs/zh/quota) 文档。
 
@@ -93,7 +93,7 @@ Magpie Lens 只接受 `GET` 和 `HEAD`。下面这些都不会提供：
 - 签到、强制刷新 Provider 和「清空用量」；
 - 所有写操作和管理 API。
 
-allowlist 之外的路径返回本地 `404` 或 `405`，不会到达 magpie。侧边栏、其它 tab 和操作按钮由一小段样式表隐藏。
+allowlist 之外的路径返回本地 `404` 或 `405`，不会到达 magpie。Lens 将只读脚本和样式表打包进二进制并自动注入页面，禁用管理控件、对应的右键菜单和离开概览的链接。
 
 ## 安全地分享
 
@@ -111,7 +111,7 @@ Magpie Lens 原样转发 magpie 的 Usage 摘要，不会判断哪些字段敏�
 
 - Gateway key 标签、账号名，以及 Agent、模型和 Provider 名称；
 - session 摘要和用量日志路径，即使页面没有画出来；
-- 开了 `USAGE_PROXY_QUOTAS=1` 时，余额、订阅窗口、账号名和上游状态消息。
+- 启用额度时，余额、订阅窗口、账号名和上游状态消息。
 
 完整响应在 `/api/usage`；想确认查看者到底能读到什么，直接打开它。
 
@@ -123,7 +123,7 @@ Magpie Lens 原样转发 magpie 的 Usage 摘要，不会判断哪些字段敏�
 
 原始凭据不在 Usage 响应里。web 登录 key 只留在 Lens 进程；Gateway key 的 secret 和 Provider API key 不会发出去。但名称和标签会。
 
-这一版的只读样式把原生的「隐藏账号」按钮也藏了。如果账号名敏感，分享前先检查页面；Allowances 关闭时，页面里可能没有遮挡账号名的入口。
+「隐藏账号」只影响当前浏览器的显示，API 响应里仍可能包含账号名。
 
 可选的外观文件会作为 JavaScript 发给查看者，不要在里面放秘密。
 
@@ -132,7 +132,7 @@ Magpie Lens 原样转发 magpie 的 Usage 摘要，不会判断哪些字段敏�
 - [ ] 用你准备分享的链接在无痕窗口里打开一遍。
 - [ ] 检查范围、时区和是否显示了 Allowances。
 - [ ] 检查有没有不想公开的 Gateway key、账号、模型和 Provider 名称。
-- [ ] 确认是否真的需要 `USAGE_PROXY_QUOTAS=1`。
+- [ ] 如需关闭共享页面上的额度展示，设 `USAGE_PROXY_QUOTAS=0`。
 - [ ] 如果页面要离开本机，在前面加 TLS 和认证。
 - [ ] 更新 magpie 之后，检查有没有控件重新出现。
 
@@ -201,8 +201,6 @@ go run .
 
 文件在启动时读取；改完要重启。它在页面加载后运行在 Web Worker 里，只有返回的 CSS 字符串会被应用；文件不存在、写错或超时，原页面保持不变。文件和返回的 CSS 都限制在 128 KiB；worker 最多等 3 秒。
 
-Lens 自己的隐藏规则用了 `!important`；想多隐藏一些，普通规则通常就够。想把某个东西放回来，用 `!important`。
-
 这个文件是公开的：浏览器会以 `/_usage/appearance.js` 请求它。把它当成你要发布的代码。
 
 ## 出问题的时候
@@ -215,11 +213,11 @@ Lens 自己的隐藏规则用了 `!important`；想多隐藏一些，普通规�
 | `Magpie web sign-in returned HTTP 401`（或其它状态码） | key 不对或已经变了。用当前 key 重启 Lens。 |
 | `Magpie web did not return its sign-in cookie` | URL 多半指向了 `magpie web` 以外的服务。 |
 | 页面显示 `Magpie Usage is unavailable`（502） | 上游返回了错误，或者不是预期的 HTML/JSON。确认 `magpie web` 正常、key 仍有效；key 变了或登录过期后重启 Lens。 |
-| Allowances 是空的 | 设 `USAGE_PROXY_QUOTAS=1` 并重启。强制刷新 Provider 的参数会被有意丢掉。 |
+| Allowances 是空的 | 确认 `USAGE_PROXY_QUOTAS` 未设置或为 `1`，并检查 Magpie 上游的 Usage 概览是否已有额度数据。 |
 | 外观没有变化 | 看启动日志里有没有 `Usage appearance script skipped`，检查文件路径、默认导出和 128 KiB 限制；改完要重启。 |
 | 别的设备打不开 | 默认只监听 `127.0.0.1`。设 `LISTEN_ADDR=0.0.0.0:8093`，并放行端口。 |
 | `address already in use` | 端口被别的进程占了。改 `LISTEN_ADDR`。 |
-| 更新 magpie 后控件又出现了 | 只读样式依赖 magpie 当前页面。更新 Magpie Lens（和 `readonly.css`），让它匹配新页面。 |
+| 更新 magpie 后管理控件又出现了 | 更新 Magpie Lens，让它匹配上游的 Usage 页面。 |
 
 ## 它怎么工作
 
@@ -239,7 +237,7 @@ key 不会写进响应，Lens 的报错里也不会打印它。
 | `MAGPIE_UPSTREAM_URL` | —（必填） | 已登录的 `magpie web` 基础地址，例如 `http://127.0.0.1:3430`。 |
 | `MAGPIE_WEB_KEY` | —（必填） | web 登录 key，也就是 magpie 打印的链接里的 `k`。 |
 | `LISTEN_ADDR` | `127.0.0.1:8093` | Lens 监听的地址。局域网用 `0.0.0.0:8093`。 |
-| `USAGE_PROXY_QUOTAS` | 未设置 | 设为 `1` 时，额外转发普通的额度和额度历史读取。 |
+| `USAGE_PROXY_QUOTAS` | `1` | 转发普通额度和额度历史读取。设为 `0` 可关闭两者。 |
 | `USAGE_ENHANCEMENT_JS` | 未设置 | 本地 JavaScript 模块路径，默认导出 CSS。 |
 
 `USAGE_PROXY_*`、`USAGE_*` 和 Go module 名沿用早期的工作名，这一版保持不变。
@@ -248,13 +246,14 @@ key 不会写进响应，Lens 的报错里也不会打印它。
 
 | 路径 | 会发生什么 |
 | :-- | :-- |
-| `/` | magpie 的 Usage 页，加上只读样式；配置了外观模块时再加 loader |
+| `/` | magpie 的 Usage 页，自动加载内置只读脚本和样式，配置了外观模块时再加载外观脚本 |
 | `/api/usage` | Usage 摘要，原样转发 |
 | `/api/state` | 本地的空 shell 状态，让页面能启动而不暴露设置 |
 | `/boot.js` | 本地 boot stub，带当前资源版本 |
-| `/api/usage/quotas`、`/api/usage/quotas/history` | 只有 `USAGE_PROXY_QUOTAS=1` 时转发；否则返回 `[]` |
+| `/api/usage/quotas`、`/api/usage/quotas/history` | `USAGE_PROXY_QUOTAS` 未设置或为 `1` 时转发，丢弃强制刷新参数。否则返回 `[]`。 |
 | `/api/usage/checkins/off` | 本地 `[]` |
-| `/_usage/readonly.css`、`/_usage/appearance-*.js` | Lens 自己的样式；配置后还有外观脚本 |
+| `/_usage/readonly.css`、`/_usage/readonly.js` | Lens 内置的只读样式和脚本 |
+| `/_usage/appearance.js`、`/_usage/appearance-*.js` | 可选的外观脚本 |
 | 静态资源 | 只提供 Usage 页需要的文件：根目录资源，以及 `plugins/`、`icons/`、`fonts/` |
 | 其它 | `404`；非 `GET`/`HEAD` 方法返回 `405` |
 

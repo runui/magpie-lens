@@ -10,13 +10,18 @@ body.side-nav {
 #crumb,
 .top .actions,
 #usageTab,
-#usageToSet,
-#usageMask,
-#usageCheckinAll,
-#quotaHid,
-#quotaOff,
-#usageClear,
 #usageNote,
-#view-usage :is(.us-more, .us-handle) {
+[data-lens-disabled]:not(.us-handle),
+.us-handle[data-lens-disabled]::before {
   display: none !important;
+}
+
+.us-handle[data-lens-disabled] {
+  pointer-events: none;
+}
+
+#usageScope button.link:disabled {
+  color: inherit;
+  cursor: default;
+  text-decoration: none;
 }

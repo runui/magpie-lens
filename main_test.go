@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -85,13 +86,21 @@ func TestAnonymousOverview(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("overview returned %d: %s", page.Code, page.Body.String())
 	}
-	for _, text := range []string{`boot.js?v=test`, `plugins/usage/native.js?v=abc`, readonlyPath} {
+	for _, text := range []string{`boot.js?v=test`, `plugins/usage/native.js?v=abc`, readonlyPath, `<script src="` + readonlyScriptPath + `"></script>`} {
 		if !strings.Contains(page.Body.String(), text) {
 			t.Errorf("overview missing %q: %s", text, page.Body.String())
 		}
 	}
+	if strings.Index(page.Body.String(), readonlyScriptPath) > strings.Index(page.Body.String(), `plugins/usage/native.js`) {
+		t.Error("read-only script must load before the native Usage script")
+	}
 	if strings.Contains(page.Body.String(), loaderPath) {
 		t.Error("optional loader was injected with no enhancement configured")
+	}
+	script := httptest.NewRecorder()
+	proxy.ServeHTTP(script, httptest.NewRequest(http.MethodGet, readonlyScriptPath, nil))
+	if script.Code != http.StatusOK || !strings.HasPrefix(script.Header().Get("Content-Type"), "text/javascript") || script.Body.Len() == 0 {
+		t.Errorf("read-only script returned status %d and content type %q", script.Code, script.Header().Get("Content-Type"))
 	}
 	proxy.enhancement = []byte(`throw new Error("broken appearance");`)
 	enhanced := httptest.NewRecorder()
@@ -127,6 +136,7 @@ func TestOnlyUsageIsPublic(t *testing.T) {
 		forwarded.Add(1)
 		http.NotFound(w, r)
 	})
+	proxy.forwardQuotas = true
 	for _, tc := range []struct {
 		method, target string
 		status         int
@@ -142,7 +152,6 @@ func TestOnlyUsageIsPublic(t *testing.T) {
 		{"GET", "/api/usage?period=7d&period=all", 400},
 		{"GET", "/api/usage?period=last:721h", 400},
 		{"GET", "/api/usage?k=visitor", 400},
-		{"GET", "/api/usage/quotas?asked=1", 200},
 		{"GET", "/api/usage/requests/content", 404},
 		{"GET", "/api/usage/requests.csv", 404},
 		{"GET", "/api/state", 200},
@@ -154,6 +163,8 @@ func TestOnlyUsageIsPublic(t *testing.T) {
 		{"GET", "/api//usage", 404},
 		{"GET", "http://visitor.example/api/usage", 404},
 		{"POST", "/api/usage", 405},
+		{"POST", "/api/usage/quotas/refresh?provider=demo", 405},
+		{"GET", "/api/providers", 404},
 		{"POST", "/_magpie/sign-in", 405},
 	} {
 		t.Run(tc.method+" "+tc.target, func(t *testing.T) {
@@ -202,30 +213,55 @@ func TestUpstreamFailuresStayPrivate(t *testing.T) {
 	}
 }
 
-func TestOptionalQuotaReads(t *testing.T) {
-	const quotaJSON = `[{"provider":"demo","balance":"$12","windows":[]}]`
+func TestDefaultQuotaReads(t *testing.T) {
+	t.Setenv("USAGE_PROXY_QUOTAS", "")
+	if err := os.Unsetenv("USAGE_PROXY_QUOTAS"); err != nil {
+		t.Fatal(err)
+	}
+	const quotaJSON = `[{"provider":"codex","user":"example@example.test","windows":[{"name":"5 hours","used":25}]}]`
+	const historyJSON = `[{"provider":"codex","user":"example@example.test","lines":[{"name":"5 hours","points":[{"at":"2026-11-01T00:00:00Z","left":75}]}]}]`
 	proxy := testProxy(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/magpie/api/usage/quotas":
 			if r.URL.RawQuery != "" {
 				t.Errorf("forwarded quota refresh query: %s", r.URL.RawQuery)
 			}
+			w.Header().Set("X-Magpie-Reading", "1")
+			io.WriteString(w, quotaJSON)
 		case "/magpie/api/usage/quotas/history":
 			if r.URL.RawQuery != "days=45" {
 				t.Errorf("unexpected quota history query: %s", r.URL.RawQuery)
 			}
+			io.WriteString(w, historyJSON)
 		default:
 			t.Errorf("unexpected upstream path: %s", r.URL.Path)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, quotaJSON)
 	})
-	proxy.forwardQuotas = true
-	for _, path := range []string{"/api/usage/quotas?asked=1&all=1", "/api/usage/quotas/history?days=45&extra=1"} {
+	proxy.forwardQuotas = quotaReadsEnabled()
+	for _, tc := range []struct{ path, body, reading string }{
+		{"/api/usage/quotas?asked=1&all=1", quotaJSON, "1"},
+		{"/api/usage/quotas/history?days=45&extra=1", historyJSON, ""},
+	} {
+		w := httptest.NewRecorder()
+		proxy.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if w.Code != http.StatusOK || w.Body.String() != tc.body || w.Header().Get("X-Magpie-Reading") != tc.reading {
+			t.Errorf("quota read %s: %d %s, reading %q", tc.path, w.Code, w.Body.String(), w.Header().Get("X-Magpie-Reading"))
+		}
+	}
+}
+
+func TestQuotaReadsDisabled(t *testing.T) {
+	t.Setenv("USAGE_PROXY_QUOTAS", "0")
+	proxy := testProxy(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("disabled quota read reached upstream: %s", r.URL.Path)
+	})
+	proxy.forwardQuotas = quotaReadsEnabled()
+	for _, path := range []string{"/api/usage/quotas", "/api/usage/quotas/history?days=45"} {
 		w := httptest.NewRecorder()
 		proxy.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
-		if w.Code != http.StatusOK || w.Body.String() != quotaJSON {
-			t.Errorf("quota read %s: %d %s", path, w.Code, w.Body.String())
+		if w.Code != http.StatusOK || w.Body.String() != "[]" {
+			t.Errorf("disabled quota read %s: %d %s", path, w.Code, w.Body.String())
 		}
 	}
 }
