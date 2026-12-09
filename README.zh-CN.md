@@ -69,6 +69,19 @@ Magpie Lens 在启动时登录一次 `magpie web`，之后一直保留 cookie。
 
 key 是秘密。不想让它留在 shell 历史里，可以先运行 `read -rs MAGPIE_WEB_KEY; export MAGPIE_WEB_KEY` 再输入。
 
+### 使用 Docker 运行
+
+按照上文导出 `MAGPIE_WEB_KEY`，并将上游 URL 换成容器可以访问的 `magpie web` 地址。如果镜像包是私有的，请先用有读取权限的凭据登录 `ghcr.io`。
+
+```sh
+docker run --rm -p 127.0.0.1:8093:8093 \
+  -e MAGPIE_UPSTREAM_URL=https://magpie.example.com \
+  -e MAGPIE_WEB_KEY \
+  ghcr.io/runui/magpie-lens:latest
+```
+
+打开 <http://127.0.0.1:8093>。推送到 `main` 后，工作流会发布支持 Linux `amd64` 和 `arm64` 的镜像，标签为 `latest` 和 `sha-<完整提交 SHA>`。
+
 ## 镜头里有什么
 
 Usage 概览提供这些数据和查看工具。

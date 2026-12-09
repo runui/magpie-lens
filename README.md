@@ -69,6 +69,19 @@ Magpie Lens signs in to `magpie web` once at startup and keeps the cookie. If ma
 
 The key is a secret. If you don't want it in your shell history, export it first: `read -rs MAGPIE_WEB_KEY; export MAGPIE_WEB_KEY`.
 
+### Run with Docker
+
+Export `MAGPIE_WEB_KEY` as above and use an upstream URL the container can reach. If the package is private, sign in to `ghcr.io` with credentials that have package read access.
+
+```sh
+docker run --rm -p 127.0.0.1:8093:8093 \
+  -e MAGPIE_UPSTREAM_URL=https://magpie.example.com \
+  -e MAGPIE_WEB_KEY \
+  ghcr.io/runui/magpie-lens:latest
+```
+
+Open <http://127.0.0.1:8093>. Pushes to `main` publish Linux images for `amd64` and `arm64` with the tags `latest` and `sha-<full commit SHA>`.
+
 ## What the lens shows
 
 The Usage overview includes these figures and controls.
